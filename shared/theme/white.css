@@ -1,0 +1,11 @@
+/* Shared white theme. The black theme's rules with the tokens swapped, so the two cannot drift apart. A talk picks one in its
+   index.html. Talk-specific colours still live in the talk folder; a talk built on
+   the black palette converts them with shared/tools/white_palette.py. No web fonts. */
+
+@import url("black.css");
+
+:root {
+  --bg: #FFFFFF;
+  --text: #1A1A1A;        /* 17.4:1 on white */
+  --text-dim: #6B6B6B;    /* 5.3:1 on white: labels, axes, secondary */
+}

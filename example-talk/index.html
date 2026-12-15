@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-motion="on">
+<head>
+  <meta charset="utf-8">
+  <title>Example talk</title>
+  <link rel="icon" href="data:,">
+  <!-- Offline deck: every file is local. From the repository root:  python3 shared/serve.py   then open
+       http://localhost:8000/example-talk/  (S: speaker view, R: rehearsal strip). For a white background, load
+       ../shared/theme/white.css instead of black.css. -->
+  <link rel="stylesheet" href="../shared/vendor/reveal.js/dist/reset.css">
+  <link rel="stylesheet" href="../shared/vendor/reveal.js/dist/reveal.css">
+  <link rel="stylesheet" href="../shared/theme/black.css">
+  <link rel="stylesheet" href="css/talk.css">
+</head>
+<body>
+  <div class="reveal">
+    <div class="slides">
+
+      <section class="title-slide">
+        <h1>An example talk</h1>
+        <p class="title-sub">Three slides and a backup, built on the shared folder</p>
+        <aside class="notes">This deck shows how a talk uses the shared folder: a theme, a chart drawn from a data file, rotatable 3-D paths, and a backup slide. Replace it with your own. [Anything in square brackets inside a note is detail for questions: the rehearsal strip dims it and the word count leaves it out.]</aside>
+      </section>
+
+      <section id="bars-slide">
+        <h2>Mean value per condition, with 95% intervals</h2>
+        <div class="fig" id="bars"></div>
+        <p class="source">Simulated data</p>
+        <div class="fragment step" data-fragment-index="0"></div>
+        <aside class="notes">Each bar is the mean of one condition, with its 95% interval. Click: the dots are the single samples behind each mean. [Numbers: data/bars.json, written by scripts/export_example.py, seed 7.]</aside>
+      </section>
+
+      <section>
+        <h2>Simulated paths in three dimensions</h2>
+        <div class="fig"><div class="paths3d" data-src="data/paths.json"></div></div>
+        <p class="source">Simulated data. Drag to turn, double-click to reset</p>
+        <aside class="notes">Each panel holds rising and flat paths, the thick line their mean. Dragging one panel turns both. [Paths: data/paths.json, from scripts/export_example.py. The display settings, axis labels and starting view are in the same file.]</aside>
+      </section>
+
+      <section class="divider">
+        <h2>Backup</h2>
+        <aside class="notes">Slides from here on are backups: the word count and the rehearsal strip leave them out of the talk's time.</aside>
+      </section>
+
+      <section>
+        <h2>How a number reaches a slide</h2>
+        <div class="fig">
+          <ol class="pipeline">
+            <li>scripts/export_example.py</li>
+            <li>data/bars.json, with a meta block</li>
+            <li>js/bars.js draws it</li>
+          </ol>
+        </div>
+        <aside class="notes">No number is typed into a slide. A script writes it to a data file with a meta block naming the script, and the deck reads only from data. [See the README, "Conventions".]</aside>
+      </section>
+
+    </div>
+  </div>
+
+  <script src="../shared/vendor/reveal.js/dist/reveal.js"></script>
+  <script src="../shared/vendor/reveal.js/plugin/notes/notes.js"></script>
+  <script src="../shared/vendor/d3/d3.min.js"></script>
+  <script src="../shared/js/motion.js"></script>
+  <script src="../shared/js/rehearse.js"></script>
+  <script src="../shared/js/paths3d.js"></script>
+  <script src="js/bars.js"></script>
+  <script>
+    Reveal.initialize({ width: 1920, height: 1080, margin: 0, center: false, controls: false, progress: false,
+                        hash: true, transition: "none", plugins: [RevealNotes] });
+  </script>
+</body>
+</html>

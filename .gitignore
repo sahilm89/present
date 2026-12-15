@@ -1,0 +1,11 @@
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+
+# build products: make them again with shared/tools/bundle.py
+*-standalone/
+*-slides/
+
+# the PDF export's temporary Chrome profile while it runs
+*/review/.export/

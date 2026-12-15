@@ -1,0 +1,29 @@
+/* The example talk's own layout, on top of the shared theme. Talk-specific colours live here, not in shared/. */
+
+.reveal .slides > section .fig { position: absolute; left: 120px; width: 1680px; top: 220px; height: 760px;
+  display: flex; align-items: center; justify-content: center; }
+.reveal .slides > section .fig > .paths3d { width: 100%; height: 100%; }
+.reveal .slides > section .source { position: absolute; left: 120px; top: 1010px; margin: 0; font-size: 20px;
+  color: var(--text-dim); }
+.reveal .slides > section .step { display: none; }   /* a click with nothing of its own to show: js/bars.js reacts */
+
+/* title slide and section divider */
+.reveal .slides > section.title-slide h1 { position: absolute; left: 120px; right: 120px; top: 380px; }
+.reveal .slides > section.title-slide .title-sub { position: absolute; left: 120px; top: 520px; margin: 0;
+  font-size: 36px; color: var(--text-dim); }
+.reveal .slides > section.divider h2 { position: absolute; left: 120px; top: 460px; }
+
+/* bar chart (js/bars.js) */
+#bars svg { overflow: visible; }
+#bars .bar { fill: #4FB3BF; opacity: 0.85; }
+#bars .interval { stroke: var(--text); stroke-width: 3; }
+#bars .sample { fill: var(--text); opacity: 0.75; }
+#bars .axis text { font-size: 24px; fill: var(--text-dim); }
+#bars .axis path, #bars .axis line { stroke: var(--text-dim); }
+#bars .axis-label { font-size: 24px; fill: var(--text-dim); }
+
+/* backup: a drawn pipeline */
+.reveal .pipeline { display: flex; gap: 60px; list-style: none; margin: 0; padding: 0; font-size: 30px; }
+.reveal .pipeline li { position: relative; border: 2px solid var(--text-dim); border-radius: 10px; padding: 24px 32px; }
+.reveal .pipeline li + li::before { content: "\2192"; position: absolute; left: -48px; top: 50%;
+  transform: translateY(-50%); color: var(--text-dim); }

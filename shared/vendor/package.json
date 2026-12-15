@@ -1,0 +1,9 @@
+{
+  "name": "talks-vendor",
+  "private": true,
+  "description": "Pinned front-end libraries vendored into talks/shared/vendor",
+  "dependencies": {
+    "d3": "7.9.0",
+    "reveal.js": "5.2.1"
+  }
+}

@@ -1,0 +1,68 @@
+/* Shared black theme for every talk (README.md, "Themes").
+   Talk-specific colors live in the talk folder, not here. No web fonts. */
+
+:root {
+  --bg: #000000;
+  --text: #EDEDED;
+  --text-dim: #8A8A8A;
+  /* Not chosen here: a talk sets them. Must stay distinguishable under
+     red-green color blindness once set. `initial` = unset; use var(--accent, fallback). */
+  --accent: initial;
+  --data: initial;
+  --model: initial;
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+html,
+body,
+.reveal-viewport,
+.reveal {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.reveal {
+  font-family: var(--font-sans);
+  font-size: 36px;
+  font-weight: 400;
+}
+
+.reveal .slides {
+  text-align: left;
+}
+
+.reveal .slides > section {
+  box-sizing: border-box;
+  padding: 72px 120px 0;
+}
+
+.reveal h1,
+.reveal h2,
+.reveal h3 {
+  margin: 0 0 0.5em;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.reveal h1 { font-size: 72px; }
+.reveal h2 { font-size: 56px; }
+.reveal h3 { font-size: 40px; }
+
+.reveal .label,
+.reveal .dim {
+  color: var(--text-dim);
+}
+
+.reveal .controls,
+.reveal .progress {
+  color: var(--text-dim);
+}
+
+.reveal .slide-number {
+  background: transparent;
+  color: var(--text-dim);
+}
