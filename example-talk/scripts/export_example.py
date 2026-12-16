@@ -5,23 +5,23 @@
 -> example-talk/data/bars.json    a measured value per condition, with a mean and a 95% interval (for the chart slide)
 -> example-talk/data/paths.json   two panels of 3-D paths for shared/js/paths3d.js
 
-Every number the deck shows comes from these files, and each file's "meta" block names this script, so a number on a
-slide can be traced back to the code that made it.
+Every number the deck shows comes from these files. shared/tools/provenance.py writes each with a "meta" block: this
+script, its hash, the seed, the interpreter and the commit, so a number on a slide can be traced back to the code that
+made it, and shared/tools/check_numbers.py can tell when a file is stale or was edited by hand.
 """
 
-import json
 import math
 import random
 import statistics
+import sys
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "shared" / "tools"))
+from provenance import write_data  # noqa: E402
+
 SEED = 7
-OUT = Path(__file__).resolve().parents[1] / "data"
-
-
-def meta(what):
-    return {"script": "example-talk/scripts/export_example.py", "seed": SEED, "what": what,
-            "source": "simulated: no real data"}
+OUT = HERE.parent / "data"
 
 
 def bars(rng):
@@ -34,8 +34,8 @@ def bars(rng):
         rows.append({"condition": name, "n": len(values), "mean": round(mean, 3),
                      "lo": round(mean - half, 3), "hi": round(mean + half, 3),
                      "values": [round(v, 3) for v in values]})
-    return {"meta": meta("a value per condition, 12 samples each; mean and 95% interval (normal approximation)"),
-            "unit": "a.u.", "rows": rows}
+    return {"what": "a value per condition, 12 samples each; mean and 95% interval (normal approximation)",
+            "unit": "a.u.", "samples": len(rows[0]["values"]), "rows": rows}
 
 
 def helix(rng, turns, rise, radius, noise, n=80):
@@ -62,7 +62,7 @@ def paths(rng):
             single = [helix(rng, turns, rise, radius, 0.12) for _ in range(6)]
             series[skey] = {"mean": mean_path(single), "paths": single}
         panels.append({"key": key, "title": title, "subtitle": "6 simulated paths per series", "series": series})
-    return {"meta": meta("simulated helical paths, 6 per series, and their pointwise mean"),
+    return {"what": "simulated helical paths, 6 per series, and their pointwise mean",
             "panels": panels,
             "series": [{"key": "up", "label": "rising", "color": "#4FB3BF"},
                        {"key": "flat", "label": "flat", "color": "#E69F00"}],
@@ -73,10 +73,8 @@ def paths(rng):
 
 def main():
     rng = random.Random(SEED)
-    OUT.mkdir(parents=True, exist_ok=True)
     for name, data in (("bars.json", bars(rng)), ("paths.json", paths(rng))):
-        (OUT / name).write_text(json.dumps(data, indent=1) + "\n")
-        print("wrote", OUT / name)
+        print("wrote", write_data(OUT / name, data, seed=SEED, note="simulated: no real data"))
 
 
 if __name__ == "__main__":

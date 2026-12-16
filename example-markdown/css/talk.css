@@ -1,0 +1,7 @@
+/* The markdown example's own layout. Its colours are the figure's: A blue, B orange. */
+.reveal .slides > section .fig { position: absolute; left: 120px; right: 120px; top: 250px; text-align: center; }
+.reveal .slides > section .fig img { max-height: 640px; }
+.reveal .slides > section .key { position: absolute; left: 120px; right: 120px; top: 900px; text-align: center; font-size: 26px; }
+.reveal .a { color: #2F6DB5; font-weight: 600; }
+.reveal .b { color: #B0510F; font-weight: 600; }
+.reveal .slides > section ul.big { position: absolute; left: 120px; top: 300px; font-size: 44px; line-height: 1.6; }

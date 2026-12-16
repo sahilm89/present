@@ -1,0 +1,31 @@
+{
+ "meta": {
+  "script": "scripts/export.py",
+  "sources": [
+   "data/raw.csv"
+  ],
+  "sha256": {
+   "scripts/export.py": "c6414149118f7d7c031cd1ba70396787ee0ab1aadf8ef5d531b56eb4bb5bdb0f",
+   "data/raw.csv": "a6b884099865f9113321a8037cb7dc1b10a0613f401ecb506032a5103219b0e0",
+   "body": "4b569ef1b8f3e5582bdfd1de9c682988f9efdaf84547c01f09b9ecfacbb1bdad"
+  },
+  "run": {
+   "args": [],
+   "cwd": ".."
+  },
+  "python": "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
+  "commit": "ddaa18035385",
+  "uncommitted": true,
+  "written": "2026-12-16T02:12:12"
+ },
+ "n": {
+  "per_group": 8,
+  "groups": 2
+ },
+ "mean": {
+  "a": 0.2438,
+  "b": 0.8187
+ },
+ "diff": 0.575,
+ "frac_above": 0.875
+}

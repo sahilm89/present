@@ -7,7 +7,7 @@
     python3 shared/tools/bundle.py <talk> --no-notes       # a copy to send -> <talk>-slides/: no speaker notes, no
                                                            #   HTML comments, no rehearsal strip; checked for each
     options: --out DIR   --include GLOB   --exclude GLOB (both repeatable)   --max-inline MB (25)   --wait MS (400)
-             --no-check   --force
+             --no-check   --no-number-check   --force
 
 Why: the decks fetch their data, and Chrome refuses fetch() from a page opened as a file, so a deck normally runs only
 through shared/serve.py. The bundle carries what the deck loads inside its own HTML:
@@ -34,6 +34,15 @@ the author's working remarks), and the rehearse.js script tag (the strip only sh
 opens, with slides and timer and an empty notes pane. It then checks that the written page holds no note or comment
 but the bundler's own banner, that no slide of the running deck has notes (reveal's getSlideNotes, so notes a script
 adds count too) and that the speaker view shows none. Comments inside scripts and stylesheets are their code and stay.
+
+shared/js/edit.js (edit mode) is left out of every bundle: it saves through shared/serve.py, which a bundle runs without
+(live reload, shared/js/live.js, is added only by the server and never reaches a bundle).
+
+A talk written in markdown (<talk>/slides.md) is compiled into its index.html first (shared/tools/md_deck.py).
+
+Then shared/tools/check_numbers.py checks that every number shown traces to data/ (no number typed by hand, every data
+file and image with a current record). The bundle is written either way; the exit status is 1 if that check fails.
+--no-number-check skips it.
 
 The output is a build product: never edit it, bundle again. Notes edited in its rehearsal strip (E) cannot be saved;
 edit them in the served deck.
@@ -543,7 +552,8 @@ class Bundle:
                 if not found or not found[0].is_file():
                     self.warn(f"{where} names {src}, which does not exist")
                     continue
-                if not self.notes and found[0].name == "rehearse.js":     # the strip shows notes; nothing to show
+                # edit mode saves through shared/serve.py, which a bundle has not; the strip shows notes, absent with --no-notes
+                if found[0].name in ("edit.js", "live.js") or (not self.notes and found[0].name == "rehearse.js"):
                     gone = self.whole_lines(text, item["start"], item.get("close_end", item["end"]))
                     edits.append((*gone, ""))
                     drops.append(gone)
@@ -980,6 +990,8 @@ def main():
     ap.add_argument("--max-inline", type=float, default=25, metavar="MB",
                     help="images and fonts larger than this are copied beside the HTML instead (default 25)")
     ap.add_argument("--no-check", action="store_true", help="skip the walk through the bundle in headless Chrome")
+    ap.add_argument("--no-number-check", action="store_true",
+                    help="skip shared/tools/check_numbers.py (typed numbers, data records, image records)")
     ap.add_argument("--compare", type=int, metavar="PORT",
                     help="also walk the deck served by shared/serve.py on PORT and compare every click's picture")
     ap.add_argument("--wait", type=int, default=400, metavar="MS", help="pause after each click in the check")
@@ -988,6 +1000,12 @@ def main():
     sys.stdout.reconfigure(line_buffering=True)          # progress shows as it happens, also through a pipe
 
     talk = Path(os.path.abspath(TALKS / args.talk if (TALKS / args.talk).is_dir() else args.talk))
+    if (talk / "slides.md").exists() and args.entry == "index.html":     # a talk written in markdown: compile it first
+        import md_deck
+        try:
+            md_deck.compile_talk(talk)
+        except md_deck.CompileError as e:
+            sys.exit(f"bundle: slides.md: {e}")
     if not (talk / args.entry).is_file():
         sys.exit(f"bundle: no {args.entry} in {talk}")
     out = Path(os.path.abspath(args.out or TALKS / f"{talk.name}-{'standalone' if args.notes else 'slides'}"))
@@ -1043,8 +1061,8 @@ def main():
                    "as": sorted(how)} for p, how in sorted(b.used.items(), key=lambda kv: b.label(kv[0]))],
         "template_paths": b.templates, "warnings": b.warnings,
         "speaker_notes": "kept" if args.notes else {"removed": b.dropped["notes"] + b.dropped["data-notes"],
-                                                    "html_comments_removed": b.dropped["html_comments"],
-                                                    "scripts_left_out": b.dropped["scripts"]},
+                                                    "html_comments_removed": b.dropped["html_comments"]},
+        "scripts_left_out": b.dropped["scripts"],
     }
 
     def count(how):
@@ -1062,8 +1080,10 @@ def main():
     manifest["excluded"] = sorted(b.excluded)
     if not args.notes:
         d = b.dropped
-        print(f"  speaker notes removed: {d['notes'] + d['data-notes']}; HTML comments removed: {d['html_comments']}"
-              + (f"; left out: {', '.join(d['scripts'])} (the rehearsal strip)" if d["scripts"] else ""))
+        print(f"  speaker notes removed: {d['notes'] + d['data-notes']}; HTML comments removed: {d['html_comments']}")
+    if b.dropped["scripts"]:
+        print(f"  left out: {', '.join(b.dropped['scripts'])} (edit mode saves through the deck server; the rehearsal "
+              "strip shows notes)")
     for w in b.warnings:
         print(f"  warning: {w}")
 
@@ -1123,6 +1143,12 @@ def main():
                     print("  no problems")
             finally:
                 chrome.close()
+    if not args.no_number_check:                # the bundle is written either way; a failure sets the exit status
+        import check_numbers
+        report = check_numbers.check(talk)
+        check_numbers.print_report(report, brief=True)
+        manifest["numbers"] = {"ok": report["ok"], **report["counts"]}
+        status |= 0 if report["ok"] else 1
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     print(f"open: {(out / args.entry).resolve().as_uri()}")
     sys.exit(status)

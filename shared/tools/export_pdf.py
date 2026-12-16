@@ -4,7 +4,11 @@
     python3 shared/tools/export_pdf.py <talk> --notes               # + the spoken text for each click, and
                                                                     #   <talk>/review/<talk>-notes.md with every note
     python3 shared/tools/export_pdf.py <talk> --notes --transitions # + a filmstrip at +0.25/+0.7/+1.5 s where it moved
-    options: --port 8765 (the deck server, shared/serve.py)  --no-backup  --out <file.pdf>
+    options: --port 8765 (the deck server, shared/serve.py)  --no-backup  --out <file.pdf>  --no-number-check
+
+Afterwards it runs shared/tools/check_numbers.py on the talk: the PDF is written either way, and the exit status is 1
+if a number on the slides does not trace to data/ (typed by hand, a data file without a current record, an image
+without one).
 
 Why not reveal.js's ?print-pdf: the decks draw their states in JavaScript on each click, which a print layout does not
 run, so this walks the deck in Chrome as presented (shared/tools/capture.mjs, Reveal.next() from the first slide), takes
@@ -83,6 +87,8 @@ def main():
     ap.add_argument("--no-backup", action="store_true", help="the main deck only")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--no-number-check", action="store_true",
+                    help="skip shared/tools/check_numbers.py (typed numbers, data records, image records)")
     args = ap.parse_args()
     talk = TALKS / args.talk
     url = f"http://127.0.0.1:{args.port}/{args.talk}/index.html"
@@ -182,6 +188,12 @@ def main():
         (out.parent / f"{args.talk}-notes.md").write_text("\n".join(md))
     shutil.rmtree(work, ignore_errors=True)
     print(f"{out} ({out.stat().st_size // 1024} KB, {len(pages)} pages); capture: {problems}")
+    if not args.no_number_check:            # the PDF is written either way; a failure sets the exit status
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import check_numbers
+        report = check_numbers.check(talk)
+        check_numbers.print_report(report, brief=True)
+        sys.exit(0 if report["ok"] else 1)
 
 
 if __name__ == "__main__":

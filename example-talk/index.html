@@ -5,7 +5,7 @@
   <title>Example talk</title>
   <link rel="icon" href="data:,">
   <!-- Offline deck: every file is local. From the repository root:  python3 shared/serve.py   then open
-       http://localhost:8000/example-talk/  (S: speaker view, R: rehearsal strip). For a white background, load
+       http://localhost:8000/example-talk/  (S: speaker view, R: rehearsal strip, M: edit mode). For a white background, load
        ../shared/theme/white.css instead of black.css. -->
   <link rel="stylesheet" href="../shared/vendor/reveal.js/dist/reset.css">
   <link rel="stylesheet" href="../shared/vendor/reveal.js/dist/reveal.css">
@@ -23,11 +23,11 @@
       </section>
 
       <section id="bars-slide">
-        <h2>Mean value per condition, with 95% intervals</h2>
+        <h2>Mean value per condition, with <span data-literal="the interval's level, not a result">95%</span> intervals</h2>
         <div class="fig" id="bars"></div>
         <p class="source">Simulated data</p>
         <div class="fragment step" data-fragment-index="0"></div>
-        <aside class="notes">Each bar is the mean of one condition, with its 95% interval. Click: the dots are the single samples behind each mean. [Numbers: data/bars.json, written by scripts/export_example.py, seed 7.]</aside>
+        <aside class="notes">Each bar is the mean of one condition, with its <span data-literal="the interval's level, not a result">95%</span> interval. Click: the dots are the <span data-num="bars:samples" data-fmt="d"></span> single samples behind each mean. [Numbers: data/bars.json, written by scripts/export_example.py, seed <span data-num="bars:meta.seed" data-fmt="d"></span>.]</aside>
       </section>
 
       <section>
@@ -47,11 +47,11 @@
         <div class="fig">
           <ol class="pipeline">
             <li>scripts/export_example.py</li>
-            <li>data/bars.json, with a meta block</li>
+            <li>data/bars.json, with its record</li>
             <li>js/bars.js draws it</li>
           </ol>
         </div>
-        <aside class="notes">No number is typed into a slide. A script writes it to a data file with a meta block naming the script, and the deck reads only from data. [See the README, "Conventions".]</aside>
+        <aside class="notes">No number is typed into a slide. A script writes it to a data file with a record of what made it, and the deck reads only from data. [See the README, "Numbers that trace to their code".]</aside>
       </section>
 
     </div>
@@ -61,12 +61,14 @@
   <script src="../shared/vendor/reveal.js/plugin/notes/notes.js"></script>
   <script src="../shared/vendor/d3/d3.min.js"></script>
   <script src="../shared/js/motion.js"></script>
+  <script src="../shared/js/edit.js"></script>
+  <script src="../shared/js/nums.js"></script>
   <script src="../shared/js/rehearse.js"></script>
   <script src="../shared/js/paths3d.js"></script>
   <script src="js/bars.js"></script>
   <script>
-    Reveal.initialize({ width: 1920, height: 1080, margin: 0, center: false, controls: false, progress: false,
-                        hash: true, transition: "none", plugins: [RevealNotes] });
+    DeckNums.fill().then(() => Reveal.initialize({ width: 1920, height: 1080, margin: 0, center: false, controls: false,
+                        progress: false, hash: true, transition: "none", plugins: [RevealNotes] }));
   </script>
 </body>
 </html>

@@ -63,11 +63,18 @@ def main():
     args = parser.parse_args()
     talk = os.path.abspath(args.talk)
     deck = os.path.join(talk, "index.html")
-    if not os.path.exists(deck):
+    if os.path.exists(os.path.join(talk, "slides.md")):        # a talk written in markdown: its notes as compiled
+        import sys
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import md_deck
+        source = md_deck.compile_talk(talk, write=False)["html"]
+    elif os.path.exists(deck):
+        source = open(deck).read()
+    else:
         raise SystemExit(f"no index.html in {talk}")
 
     slides = Slides()
-    slides.feed(open(deck).read())
+    slides.feed(source)
     rows, backup, total = [], False, 0
     for i, s in enumerate(slides.slides):
         title = " ".join(html.unescape(s["title"]).split()) or "(untitled)"
