@@ -46,6 +46,8 @@ import hashlib
 import inspect
 import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -125,13 +127,41 @@ def written_as(path, talk: Path) -> str:
 
 def resolve(recorded: str, talk: Path) -> Path:
     """The file a recorded path names (the inverse of written_as). Older records name paths from talks/ instead of the
-    talk folder (my-talk/scripts/x.py); those are found too."""
+    talk folder (my-talk/scripts/x.py), or from the folder above it (talks/my-talk/scripts/x.py); those are
+    found too."""
     p = Path(os.path.expanduser(recorded))
     if p.is_absolute():
         return p
-    if not (talk / p).exists() and (talk.parent / p).exists():
+    if (talk / p).exists():
+        return talk / p
+    if (talk.parent / p).exists():
         return talk.parent / p
+    if len(p.parts) > 1 and p.parts[0] == talk.parent.name and (talk.parent / Path(*p.parts[1:])).exists():
+        return talk.parent / Path(*p.parts[1:])
     return talk / p
+
+
+_SCRIPT_ARGS = re.compile(r"^(.+?\.(?:py|mjs|cjs|js|swift|r|sh|jl))\s+(\S.*)$", re.IGNORECASE)
+
+
+def split_script(recorded: str) -> tuple:
+    """(path, arguments) of a record's script. Records written by record() keep the arguments in run.args; older ones
+    wrote them after the path: "scripts/x.py --merge", "scripts/x.py (--threshold 2)"."""
+    m = _SCRIPT_ARGS.match(recorded.strip())
+    if not m:
+        return recorded.strip(), []
+    rest = m.group(2).strip()
+    if rest.startswith("(") and rest.endswith(")"):
+        rest = rest[1:-1]
+    try:
+        return m.group(1), shlex.split(rest)
+    except ValueError:
+        return m.group(1), rest.split()
+
+
+def script_path(recorded: str, talk: Path) -> Path:
+    """The script file a record names, without the arguments an older record wrote after it."""
+    return resolve(split_script(recorded)[0], talk)
 
 
 # ---------------------------------------------------------------- the record
@@ -325,7 +355,7 @@ def entry_status(meta: dict, talk: Path, out: dict, image: Path | None = None):
         pass
     elif not meta.get("script"):
         out["problems"].append("meta names no script")
-    elif not resolve(meta["script"], talk).exists():
+    elif not script_path(meta["script"], talk).exists():
         out["problems"].append(f"its script {meta['script']} does not exist")
     hashes = meta.get("sha256")
     if image is not None and hashes and hashes.get("image") and hashes["image"] != sha256_file(image):

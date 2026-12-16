@@ -200,7 +200,7 @@ def candidates(talk: Path, refs, names, deck_html: str = "") -> list:
         r = rel(talk, p)
         rec = record_of(talk, r)
         if rec and rec.get("script"):
-            add(provenance.resolve(rec["script"], talk), f"made {r}" if p.suffix.lower() in MEDIA else f"wrote {r}", 0, r)
+            add(provenance.script_path(rec["script"], talk), f"made {r}" if p.suffix.lower() in MEDIA else f"wrote {r}", 0, r)
             for m in rec.get("modules") or []:                  # its shared style or helpers: change all that use them
                 add(provenance.resolve(m, talk), f"imported by {Path(rec['script']).name} (shared)", 1)
         elif rec and rec.get("source"):

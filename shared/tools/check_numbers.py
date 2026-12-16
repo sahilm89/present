@@ -327,7 +327,7 @@ def check(talk: Path) -> dict:
         st = provenance.image_status(path, talk)
         entry.update(problems=st["problems"], warnings=st["warnings"], record=summary(st["entry"]))
         if st["entry"] and st["entry"].get("script"):
-            made.setdefault(provenance.resolve(st["entry"]["script"], talk).resolve(), []).append(rel)
+            made.setdefault(provenance.script_path(st["entry"]["script"], talk).resolve(), []).append(rel)
     for script, rels in made.items():
         for rel in own_script(script, rels):
             others = [Path(r).name for r in rels if r != rel]
@@ -530,7 +530,13 @@ def jobs_of(talk: Path) -> dict:
         if not rec or not rec.get("script"):
             return
         run = rec.get("run") if isinstance(rec.get("run"), dict) else {}      # older records: none, or a note as text
-        key = (rec["script"], tuple(run.get("args", [])), run.get("cwd", "."))
+        path, written_args = provenance.split_script(rec["script"])           # older records: "x.py --merge"
+        full = provenance.resolve(path, talk)
+        try:
+            script = full.resolve().relative_to(talk.resolve()).as_posix()
+        except ValueError:
+            script = str(full)                                                # outside the talk: not rerun
+        key = (script, tuple(run["args"] if "args" in run else written_args), run.get("cwd", "."))
         job = jobs.setdefault(key, {"outputs": [], "sources": set(), "python": rec.get("python"), "runner": rec.get("runner"),
                                     "legacy": not isinstance(rec.get("run"), dict)})
         job["outputs"].append(rel)
@@ -591,6 +597,10 @@ def rebuild(talk: Path, python=None, only=None, timeout=3600) -> int:
     for key in order(jobs):
         script, args, cwd = key
         job = jobs[key]
+        if Path(script).is_absolute():       # its script is not in the talk: rerunning it would write outside the copy
+            print(f"  not running {script}: it is outside the talk")
+            rows += [(out, False, f"its script is outside the talk ({script}): not rerun") for out in sorted(job["outputs"])]
+            continue
         if job.get("runner"):                                   # a script in another language (node, swift)
             interp = shutil.which(job["runner"]) or job["runner"]
         else:
