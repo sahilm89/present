@@ -25,7 +25,11 @@ write_data writes the JSON with a "meta" block first:
 Anything else in meta is kept: extra keyword arguments (boot=1000), or a "meta" already in the data.
 
 record_figure adds the same record for an image to <folder>/provenance.json, keyed by the file's name, with the image's
-own hash. An image no script made (a photograph, a figure from a paper) gets an entry from the command line:
+own hash. An image a script in another language made (node, swift, R) is recorded by that script's last step, or after it:
+
+    python3 shared/tools/provenance.py --figure <talk>/data/qr.svg --script <talk>/scripts/export_qr.mjs --runner node
+
+and an image no script made (a photograph, a figure from a paper, a screen recording) gets an entry with its source:
 
     python3 shared/tools/provenance.py --asset <talk>/figures/photo.png --source "Smith et al. 2020, Fig. 2"
     python3 shared/tools/provenance.py --show <talk>/data/numbers.json        # the record, and whether it is current
@@ -249,8 +253,9 @@ def update_manifest(image: Path, entry: dict):
     os.replace(tmp, m)
 
 
-def record_figure(path, sources=(), seed=None, script=None, **extra) -> dict:
-    """Record what made the image at `path` (call after saving it) in <its folder>/provenance.json; returns the entry."""
+def record_figure(path, sources=(), seed=None, script=None, runner=None, **extra) -> dict:
+    """Record what made the image at `path` (call after saving it) in <its folder>/provenance.json; returns the entry.
+    runner: the program that runs a script not in Python ("node", "swift"), in place of the interpreter."""
     path = Path(path)
     if not path.is_absolute():
         path = Path.cwd() / path
@@ -259,6 +264,10 @@ def record_figure(path, sources=(), seed=None, script=None, **extra) -> dict:
     talk = talk_of(path)
     script = Path(script).resolve() if script else caller_script()
     entry = {**extra, **record(talk, script, sources, seed)}
+    if runner:
+        entry.pop("python", None)
+        entry["runner"] = runner
+        entry["run"]["args"] = []
     entry["sha256"]["image"] = sha256_file(path)
     update_manifest(path, entry)
     return entry
@@ -355,14 +364,25 @@ def image_status(image: Path, talk: Path) -> dict:
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--asset", type=Path, help="record an image no script made")
-    ap.add_argument("--source", help="where the asset comes from (with --asset)")
+    ap.add_argument("--source", action="append", help="where the asset comes from (with --asset); a file the script read "
+                    "(with --figure, once per file)")
+    ap.add_argument("--figure", type=Path, help="record an image a script in another language made (with --script)")
+    ap.add_argument("--script", type=Path, help="the script that made the --figure image")
+    ap.add_argument("--runner", default=None, help="the program that runs --script (node, swift); default: from its suffix")
     ap.add_argument("--note", default="")
     ap.add_argument("--show", type=Path, help="a data file or image: its record and whether it holds")
     args = ap.parse_args()
     if args.asset:
         if not args.source:
             ap.error("--asset needs --source")
-        print(json.dumps(record_asset(args.asset, args.source, args.note), indent=1))
+        print(json.dumps(record_asset(args.asset, "; ".join(args.source), args.note), indent=1))
+    elif args.figure:
+        if not args.script or not args.script.is_file():
+            ap.error("--figure needs --script, the file that made it")
+        runner = args.runner or {".mjs": "node", ".js": "node", ".swift": "swift", ".r": "Rscript", ".sh": "bash",
+                                 ".jl": "julia"}.get(args.script.suffix.lower())
+        entry = record_figure(args.figure, sources=args.source or [], script=args.script, runner=runner)
+        print(json.dumps({k: entry[k] for k in ("script", "sources", "runner") if k in entry}, ensure_ascii=False))
     elif args.show:
         p = args.show.resolve()
         talk = talk_of(p)

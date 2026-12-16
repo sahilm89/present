@@ -529,9 +529,10 @@ def jobs_of(talk: Path) -> dict:
     def add(rel, rec):
         if not rec or not rec.get("script"):
             return
-        run = rec.get("run") or {}
+        run = rec.get("run") if isinstance(rec.get("run"), dict) else {}      # older records: none, or a note as text
         key = (rec["script"], tuple(run.get("args", [])), run.get("cwd", "."))
-        job = jobs.setdefault(key, {"outputs": [], "sources": set(), "python": rec.get("python"), "legacy": "run" not in rec})
+        job = jobs.setdefault(key, {"outputs": [], "sources": set(), "python": rec.get("python"), "runner": rec.get("runner"),
+                                    "legacy": not isinstance(rec.get("run"), dict)})
         job["outputs"].append(rel)
         job["sources"].update(rec.get("sources") or [])
 
@@ -585,12 +586,16 @@ def rebuild(talk: Path, python=None, only=None, timeout=3600) -> int:
     print(f"rebuild: copying {talk.name} to {copy} ...")
     shutil.copytree(talk, copy, ignore=skip, symlinks=True)
     shutil.copytree(TALKS / "shared", scratch / "talks" / "shared", ignore=shutil.ignore_patterns("vendor", "__pycache__"))
+    (scratch / "talks" / "shared" / "vendor").symlink_to(TALKS / "shared" / "vendor")   # read by scripts (a QR encoder)
     status, rows = 0, []
     for key in order(jobs):
         script, args, cwd = key
         job = jobs[key]
-        interp = python or (os.path.expanduser(job["python"]) if job["python"] and
-                            Path(os.path.expanduser(job["python"])).exists() else sys.executable)
+        if job.get("runner"):                                   # a script in another language (node, swift)
+            interp = shutil.which(job["runner"]) or job["runner"]
+        else:
+            interp = python or (os.path.expanduser(job["python"]) if job["python"] and
+                                Path(os.path.expanduser(job["python"])).exists() else sys.executable)
         cmd = [interp, str(copy / script), *args]
         where = copy / cwd if cwd != "." else copy
         if cwd != "." and not Path(cwd).is_absolute() and not where.exists():

@@ -229,9 +229,18 @@ record_figure("figures/means.png", sources=["data/raw.csv"], seed=7)
 ```
 
 The record holds the script, its sources, the talk's own modules the script imported, the sha256 of each, the seed,
-the interpreter, the arguments and folder it ran with, and the commit. A data file's record is its `meta` block; a figure's is in `provenance.json` in its folder. An
-image no script made gets one from the command line:
+the interpreter, the arguments and folder it ran with, and the commit. A data file's record is its `meta` block; a
+figure's is in `provenance.json` in its folder. A script in another language records its image as its last step:
+
+```sh
+python3 shared/tools/provenance.py --figure my-talk/data/qr.svg --script my-talk/scripts/export_qr.mjs   # runner: node
+```
+
+An image no script made (a photograph, a published figure, a screen recording that cannot be made again) gets a record
+that says where it came from:
 `python3 shared/tools/provenance.py --asset my-talk/figures/photo.png --source "Smith et al. 2020, Fig. 2"`.
+For figures that reproduce exactly, use matplotlib's Agg backend (a terminal, edit mode's run and `--rebuild` then give
+the same pixels) and save SVGs with `metadata={"Date": None}` and a fixed `svg.hashsalt`.
 
 `check_numbers.py <talk>` then fails on: digits in slide text or notes that are not bound to data (identifiers such as
 PC1 or v3.2, dates, years and "Fig. 2" do not count; mark a real literal with `data-literal="why"` or a line in
