@@ -28,6 +28,8 @@ shared/
   tools/md_deck.py             a talk written in markdown: slides.md -> index.html
   tools/provenance.py          write data files and record figures with what made them (script, sources, hashes)
   tools/check_numbers.py       every number shown traces to data/ and a current record
+  tools/bind_numbers.py        numbers typed by hand -> the values in data/ they could be; binds the ones you pick
+  tools/check_slides.py        the measurable slide rules (text size, contrast, titles, notes, clicks) at every click
   tools/deck_edit.py           applies edit mode's changes to index.html or slides.md, with undo (used by serve.py)
   tools/code_edit.py           finds, saves and runs the code behind a figure (used by serve.py)
   tools/check_hook.py          optional Claude Code hook: what an edit by Claude did to a talk's numbers
@@ -45,9 +47,10 @@ example-markdown/              a deck written in markdown, with a figure drawn b
 ## Requirements
 
 - Python 3, standard library only.
-- Google Chrome, for `capture.mjs`, `export_pdf.py` and the check in `bundle.py`. `capture.mjs` and `export_pdf.py`
+- Google Chrome, for `capture.mjs`, `export_pdf.py`, `check_slides.py` and the check in `bundle.py`. `capture.mjs` and `export_pdf.py`
   look for it at the macOS path (`/Applications/Google Chrome.app`); `bundle.py` also reads `CHROME=/path/to/chrome`.
-- Node.js 18 or newer, for `capture.mjs` and `export_pdf.py` only. `export_pdf.py` runs `node` from your `PATH`.
+- Node.js 18 or newer, for `capture.mjs` and `export_pdf.py` only. `export_pdf.py` runs `node` from your `PATH`, or the
+  one named by `NODE=/path/to/node`.
 - Your talk's own scripts can use anything (numpy, matplotlib, ...): edit mode runs them with the interpreter their
   record names, or the one you give the server (`--python`).
 
@@ -256,7 +259,8 @@ What the figures share (style, colours, loading data, saving) goes in one module
 hashes it too, so a change there shows every figure that uses it as stale until it runs again, and the code editor
 lists it right after the figure's script. `example-markdown/` is laid out this way.
 `--rebuild` reruns every recorded script in a scratch copy, in dependency order, and compares the data and the pixels
-with the talk's. `bundle.py` and `export_pdf.py` run the check after writing: the output is written either way, and
+with the talk's; with `--record`, a data file written before `write_data` existed (a record without hashes) whose data
+the rerun made again gets the full record, and only its meta block changes. `bundle.py` and `export_pdf.py` run the check after writing: the output is written either way, and
 they exit with status 1 if it fails (`--no-number-check` skips it).
 
 ## Editing in the browser
@@ -342,7 +346,9 @@ python3 shared/serve.py --python PY 8765             # default interpreter for "
 
 python3 shared/tools/md_deck.py <talk> [--check] [--force]      # slides.md -> index.html (serve.py does it on its own)
 python3 shared/tools/check_numbers.py <talk> [--all] [--json]   # typed numbers, bound numbers, data and image records
-python3 shared/tools/check_numbers.py <talk> --rebuild [--python PY] [--only GLOB]   # rerun the scripts in a copy
+python3 shared/tools/check_numbers.py <talk> --rebuild [--python PY] [--only GLOB] [--record]   # rerun in a copy
+python3 shared/tools/bind_numbers.py <talk> [--bind OFFSET=file:path|fmt ...]   # candidates for typed numbers; bind
+python3 shared/tools/check_slides.py <talk> [--slides 3,7-9] [--port 8765]     # the measurable slide rules, every click
 python3 shared/tools/provenance.py --show <file> | --asset <image> --source "..."
 python3 shared/tools/deck_edit.py <talk> --log | --state  # what was changed in edit mode; the slide list it sees
 
@@ -363,6 +369,15 @@ python3 shared/tools/white_palette.py <files...> [--write] [--text "#RRGGBB"] | 
   does not run a deck's per-click JavaScript. `--notes` adds each click's spoken text and writes
   `<talk>/review/<talk>-notes.md`; `--transitions` adds a filmstrip of each click's first 1.5 s. It takes about 6 s per
   click. Serve the deck first, on the port you pass.
+- **`check_slides.py`** walks the deck at every click in headless Chrome (`?motion=off`) and reports what can be
+  measured of a slide's readability: text under 18 px at 1920×1080 or under 4.5 contrast against what is behind it,
+  middle dots used as separators, text off the slide, titles that wrap, slides without spoken notes, and notes whose
+  "Click:" markers differ in number from the slide's clicks. Text inside images is not read. `data-check-ok="why"`
+  exempts an element from size, contrast and dots. Exit status 1 if anything is found.
+- **`bind_numbers.py`** lists, for each number typed into slides or notes, the values in `data/` that show as exactly
+  that text, ranked by the words around it. It never chooses (the top candidate is often another value of the same
+  size): you pick, and `--bind` writes the `data-num` span, or refuses if the value would not show as typed. A deck
+  written in markdown is listed, not edited: write `{{file:path|fmt}}` in `slides.md`.
 - **`bundle.py`** writes `<talk>-standalone/index.html`, which opens with a double-click: no server, no network.
   Stylesheets, scripts and images are inlined, the files the deck fetches are stored in the page and answered by a
   small runtime, videos are copied beside it, and `manifest.json` lists every source with its sha256. It then walks

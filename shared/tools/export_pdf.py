@@ -5,6 +5,7 @@
                                                                     #   <talk>/review/<talk>-notes.md with every note
     python3 shared/tools/export_pdf.py <talk> --notes --transitions # + a filmstrip at +0.25/+0.7/+1.5 s where it moved
     options: --port 8765 (the deck server, shared/serve.py)  --no-backup  --out <file.pdf>  --no-number-check
+    NODE=/path/to/node when node is not on PATH (it runs shared/tools/capture.mjs)
 
 Afterwards it runs shared/tools/check_numbers.py on the talk: the PDF is written either way, and the exit status is 1
 if a number on the slides does not trace to data/ (typed by hand, a data file without a current record, an image
@@ -61,17 +62,31 @@ def run_capture(url, plan, outdir):
     outdir.mkdir(parents=True, exist_ok=True)
     plan_path = outdir / "plan.json"
     plan_path.write_text(json.dumps(plan))
-    done = subprocess.run(["node", str(CAPTURE), url, str(plan_path), str(outdir)], capture_output=True, text=True,
+    node = os.environ.get("NODE") or shutil.which("node")
+    if not node:
+        sys.exit("export_pdf: node is not on PATH (it runs shared/tools/capture.mjs); "
+                 "give its path as NODE=/path/to/node, or put its folder on PATH")
+    done = subprocess.run([node, str(CAPTURE), url, str(plan_path), str(outdir)], capture_output=True, text=True,
                           env={**os.environ, "VIEWPORT": "1920x1080", "CDP_PORT": os.environ.get("CDP_PORT", "9341")})
     if done.returncode:
         sys.exit(f"capture failed:\n{done.stdout}\n{done.stderr}")
     return done.stdout
 
 
+# the deck's background (its theme's): what shows around a slide's picture on the page, so no edge of another colour
+BACKGROUND = """/*bg*/ (() => { const c = (e) => getComputedStyle(e).backgroundColor, b = c(document.body);
+  return /^(transparent|rgba\\(0, 0, 0, 0\\))$/.test(b) ? c(document.documentElement) : b; })()"""
+
+
 def discover(url, work):
-    out = run_capture(url, [{"wait": 6000}, {"eval": DISCOVER, "print": True}], work / "discover")
-    line = next(l for l in out.splitlines() if " -> " in l)
-    return json.loads(json.loads(line.split(" -> ", 1)[1]))
+    """The slides (titles, click counts, waits, notes) and the deck's background colour."""
+    out = run_capture(url, [{"wait": 6000}, {"eval": DISCOVER, "print": True}, {"eval": BACKGROUND, "print": True}],
+                      work / "discover")
+    lines = [l for l in out.splitlines() if " -> " in l]
+    slides = json.loads(json.loads(next(l for l in lines if not l.startswith("/*bg*/")).split(" -> ", 1)[1]))
+    bg = json.loads(next((l for l in lines if l.startswith("/*bg*/")), " -> null").split(" -> ", 1)[1])
+    ok = isinstance(bg, str) and re.fullmatch(r"rgba?\([\d., ]+\)|#[0-9a-fA-F]{3,8}", bg) and bg != "rgba(0, 0, 0, 0)"
+    return slides, bg if ok else "#000"
 
 
 def spoken_parts(note):
@@ -99,7 +114,7 @@ def main():
     review = talk / "review"
     work = review / ".export"
     shutil.rmtree(work, ignore_errors=True)
-    slides = discover(url, work)
+    slides, background = discover(url, work)
 
     # the walk: Reveal.next() from the first slide through the main deck, as presented; backups photographed directly
     plan, pages = [{"wait": 5000}, {"eval": "Reveal.slide(0, 0, -1); 0"}], []
@@ -164,15 +179,16 @@ def main():
                   column-gap: 0.18in; row-gap: 0.06in; }
     .head { grid-column: 1 / 3; font-size: 11pt; color: #555; }
     .head b { color: #111; }
-    .notes img.main { width: 8.4in; height: 4.725in; display: block; background: #000; }
-    .bare img.main { width: 12.333in; height: 6.94in; display: block; margin: 0 auto; background: #000; object-fit: contain; }
+    .notes img.main { width: 8.4in; height: 4.725in; display: block; }
+    .bare img.main { width: 12.333in; height: 6.94in; display: block; margin: 0 auto; object-fit: contain; }
     .bare:has(.film) img.main { height: 5.2in; width: auto; }
     .film { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.08in; margin-top: 0.08in; }
-    .film img { width: 100%; display: block; background: #000; }
+    .film img { width: 100%; display: block; }
     .film span { font-size: 8pt; color: #555; }
     .right { font-size: 11.5pt; line-height: 1.38; }
     .right h3 { font-size: 10pt; color: #555; margin: 0 0 0.06in 0; font-weight: 600; }
     """
+    css += f"img.main, .film img {{ background: {background}; }}"   # the deck's own, where a picture leaves an edge
     doc = work / "export.html"
     doc.write_text(f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style></head><body>{''.join(body)}</body></html>")
     out = args.out or review / f"{args.talk}{'-notes' if args.notes else ''}{'-transitions' if args.transitions else ''}.pdf"

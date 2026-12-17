@@ -50,7 +50,8 @@ slides.md:
     |---|---|
     | speed | mm/s |
 
-    <div class="steps">...</div>            HTML on its own line passes through as it is ({{...}} still filled)
+    <div class="steps">...</div>            HTML on its own line passes through as it is ({{...}} still filled);
+                                            a line that starts with inline HTML and goes on (<b>x</b> and y) is a paragraph
 
     Note: what is said on this slide. [Bracketed detail is for questions.]
     Everything after "Note:" (or "Notes:") at the start of a line is the slide's speaker notes.
@@ -339,6 +340,22 @@ def raw_depth(text, depth):
     return depth
 
 
+def raw_start(t, in_paragraph=False):
+    """Does line t open a block of raw HTML? (as in CommonMark) A comment, a block-level tag, or (except inside a
+    paragraph) any complete tag alone on its line; a line that starts with inline HTML followed by text (<b>Bold</b> and
+    more) is a paragraph, so it gets its <p> and an attribute line under it applies."""
+    m = RAW_START.match(t)
+    if not m:
+        return None
+    name = m.group(1).lstrip("/").lower()
+    if name == "!--" or name in BLOCK_TAGS:
+        return m
+    if in_paragraph:
+        return None
+    tag = RAW_TAG.match(t.strip())
+    return m if tag and tag.end() == len(t.strip()) else None
+
+
 def starts_block(L, i, in_paragraph=False):
     t = L.text(i)
     if not t.strip():
@@ -347,8 +364,7 @@ def starts_block(L, i, in_paragraph=False):
         return True
     if ATTR_LINE.match(t) or t.lstrip().startswith(">"):
         return True
-    m = RAW_START.match(t)
-    if m and (not in_paragraph or m.group(1).lstrip("/").lower() in BLOCK_TAGS):
+    if raw_start(t, in_paragraph):
         return True
     m = LIST_ITEM.match(t)
     if m and (not in_paragraph or not m.group(2)[0].isdigit() or m.group(2)[:-1] == "1"):
@@ -430,8 +446,7 @@ def parse_blocks(L, i, j, warnings):
                           "children": parse_blocks(L, i + 1, min(k, j), warnings), "last": min(k, j - 1)})
             i = k + 1
             continue
-        m = RAW_START.match(t)
-        if m:
+        if raw_start(t):
             depth, k, comment = 0, i, False
             while k < j:
                 line = L.text(k)

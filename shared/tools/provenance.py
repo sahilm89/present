@@ -270,6 +270,93 @@ def write_data(path, data: dict, sources=(), seed=None, indent=1, script=None, *
     return path
 
 
+def static_modules(talk: Path, script: Path) -> list:
+    """The talk's own modules a script imports, read from its code (modulefinder), for a script that was not run here."""
+    import modulefinder
+    where = [str(script.parent)] + [str(d) for d in (talk / "scripts", talk) if d != script.parent]
+    finder = modulefinder.ModuleFinder(path=where)
+    try:
+        finder.run_script(str(script))
+    except Exception:                  # code this interpreter cannot compile: its modules are not listed
+        return []
+    out = set()
+    for m in finder.modules.values():
+        f = getattr(m, "__file__", None)
+        if not f or not f.endswith(".py"):
+            continue
+        q = Path(f).resolve()
+        if q != script and talk in q.parents and not any(x in SKIP_DIRS for x in q.relative_to(talk).parts):
+            out.add(q)
+    return sorted(out)
+
+
+def find_source(recorded: str, talk: Path) -> Path | None:
+    """A source an older record names, if it is on this machine: from the talk, talks/, or the folder holding talks/
+    (sibling repositories, "whole-brain-learning/Output/...")."""
+    for p in (resolve(recorded, talk), talk.parent.parent / os.path.expanduser(recorded)):
+        if p.exists():
+            return p
+    return None
+
+
+def adopt(path, script, args=(), cwd=".", python=None, rerun_meta=None) -> dict:
+    """Give a data file written before write_data a full record, once a rerun of its script made the same data
+    (shared/tools/check_numbers.py --rebuild --record checks that first): the hashes are of the script, the sources
+    and the talk's modules that have just made this data, so a later change to any of them shows as stale. The record
+    says what the rerun's own meta block said (rerun_meta: the sources the script reads now), else what the old one
+    said; "written" stays the date the data was first written. Only the meta block changes. Returns the new meta."""
+    path = Path(path).resolve()
+    talk = talk_of(path)
+    script = Path(script).resolve()
+    text = path.read_text()
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise TypeError(f"adopt: {path.name} is not a JSON object, so it has no meta block")
+    first = dict(data.get("meta") or {})
+    old = dict(rerun_meta) if isinstance(rerun_meta, dict) else dict(first)
+    if "written" in first:
+        old["written"] = first["written"]
+    listed = old.get("sources")
+    named = [s for s in listed if isinstance(s, str)] if isinstance(listed, list) else []
+    if isinstance(old.get("source"), str):
+        named.append(old["source"])
+    hashes = {written_as(script, talk): sha256_path(script)}
+    found, sources = [], []
+    for s in named:
+        f = find_source(s, talk)
+        if f is None:
+            sources.append(s)                             # not on this machine: listed, not hashed
+            continue
+        found.append(f)
+        sources.append(written_as(f, talk))
+        hashes[written_as(f, talk)] = sha256_path(f)
+    modules = static_modules(talk, script)
+    for m in modules:
+        hashes[written_as(m, talk)] = sha256_path(m)
+    body = {k: v for k, v in data.items() if k != "meta"}
+    hashes["body"] = body_hash(body)
+    meta = dict(old)
+    meta["script"] = written_as(script, talk)
+    if isinstance(listed, list) or "sources" not in old:
+        meta["sources"] = sources
+    meta["sha256"] = hashes
+    if modules:
+        meta["modules"] = [written_as(m, talk) for m in modules]
+    meta["run"] = {"args": list(args), "cwd": cwd}
+    if python:
+        meta["python"] = written_as(Path(python), Path("/nonexistent"))
+    meta["commit"], meta["uncommitted"] = git_state([script] + found + modules)
+    meta["recorded"] = {"on": datetime.datetime.now().isoformat(timespec="seconds"),
+                        "how": "check_numbers.py --rebuild --record: a rerun of the script made the same data"}
+    compact = "\n" not in text.strip()
+    out = json.dumps({"meta": meta, **body}, ensure_ascii=False, allow_nan=True,
+                     **({"separators": (",", ":")} if compact else {"indent": 1})) + "\n"
+    tmp = path.with_suffix(path.suffix + ".writing")
+    tmp.write_text(out, encoding="utf-8")
+    os.replace(tmp, path)
+    return meta
+
+
 def manifest_of(image: Path) -> Path:
     return image.parent / "provenance.json"
 

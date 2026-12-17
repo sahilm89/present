@@ -3,7 +3,7 @@
     python3 shared/tools/check_numbers.py <talk>              # a report; exit 1 if anything fails
     python3 shared/tools/check_numbers.py <talk> --all        # list every item, not the first few of each kind
     python3 shared/tools/check_numbers.py <talk> --json       # the same as JSON (edit mode reads it via serve.py)
-    python3 shared/tools/check_numbers.py <talk> --rebuild [--python PY] [--only GLOB]
+    python3 shared/tools/check_numbers.py <talk> --rebuild [--python PY] [--only GLOB] [--record]
                                                               # re-run the scripts in a scratch copy and compare
 
 What fails (the talks/CLAUDE.md rules "no numbers typed by hand" and "every quantitative claim traces to data/"):
@@ -34,7 +34,11 @@ which the file's record covers. Run with --all to see every typed number, then b
 --rebuild (on request only; it can take long): copies the talk to a scratch folder, runs every script named in a
 record there, in an order where a file is written before a script that reads it, and compares each output with the
 talk's: JSON by its data (the meta block is the record, not the result), images by their pixels.
-Nothing in the talk folder is written. Scripts run with the interpreter in their record, or --python.
+Nothing in the talk folder is written. Scripts run with the interpreter in their record, or --python. An output
+the rerun did not write again counts as a difference.
+--rebuild --record: a data file written before write_data (a meta block without hashes) whose data the rerun
+made again gets the full record (provenance.adopt): hashes of the script, its sources and the talk's modules it
+imports, so a later change to any of them shows as stale. Only its meta block changes.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import math
 import os
 import re
 import shutil
@@ -71,7 +76,7 @@ EXEMPT_SPANS = [
     re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b"),                                         # 21:54
     re.compile(rf"\b\d{{1,2}}(?:st|nd|rd|th)?(?:\s|&nbsp;|\xa0)+{MONTHS}(?:\s+(?:19|20)\d{{2}})?", re.I),
     re.compile(rf"\b{MONTHS}(?:\s|\xa0)+\d{{1,2}}(?:st|nd|rd|th)?\b(?:,?\s+(?:19|20)\d{{2}})?", re.I),
-    re.compile(r"(?<![\d.])(?:1[89]|20)\d{2}[a-z]?s?(?![\d.]|\s?%)"),                     # years (2026, 2019a, 1990s)
+    re.compile(r"(?<![\d.])(?:1[89]|20)\d{2}[a-z]?s?(?!\d|\.\d|\s?%)"),                  # years (2026, 2019a, 1990s, 2005.)
     re.compile(r"\b(?:Figs?|Figures?|Tables?|Eqs?|Equations?|Sections?|Sect|Panels?|Box|Refs?|Movies?|Videos?|Slides?|"
                r"Steps?|Chapters?|Parts?|Appendix|Supplementary|Suppl|Extended Data Fig)\.?(?:\s|\xa0)*S?\d+[a-z]?"
                r"(?:\s*[–-]\s*S?\d+[a-z]?)?", re.I),
@@ -186,7 +191,9 @@ def scan(talk: Path, source: str) -> dict:
                 continue
             a, b = m.span()
             context = re.sub(r"\s+", " ", data[max(0, a - 40):a] + "«" + data[a:b] + "»" + data[b:b + 40]).strip()
-            item = {"slide": slide, "title": deck.title(slide), "notes": notes, "token": m.group(0), "context": context}
+            item = {"slide": slide, "title": deck.title(slide), "notes": notes, "token": m.group(0), "context": context,
+                    "pos": at + a,                                   # its offset in the deck's source (bind_numbers.py)
+                    "verbatim": source[at:at + len(data)] == data}   # its run has no entity: the source reads as shown
             if inner is not None and not notes:
                 sig, n = locator[id(inner)]
                 item.update(sig=sig, n=n, offset=offset + a)
@@ -501,6 +508,22 @@ def json_diff(a, b, path="", out=None, limit=6):
     return out
 
 
+REL_TOL = 1e-12     # a rerun may sum in another order (threads, BLAS): the last digits of a float can change,
+ABS_TOL = 1e-15     # and a value that is zero up to rounding (1e-17) can come out as 0
+
+
+def close(a, b) -> bool:
+    """Equal, except that numbers may differ in their last digits (relative REL_TOL)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(close(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(close(x, y) for x, y in zip(a, b))
+    if isinstance(a, float) and isinstance(b, (int, float)) and not isinstance(b, bool) or \
+            isinstance(b, float) and isinstance(a, (int, float)) and not isinstance(a, bool):
+        return math.isclose(a, b, rel_tol=REL_TOL, abs_tol=ABS_TOL) or (math.isnan(a) and math.isnan(b))
+    return a == b
+
+
 def same_output(old: Path, new: Path) -> tuple:
     if not new.exists():
         return False, "not written by the rerun"
@@ -514,11 +537,14 @@ def same_output(old: Path, new: Path) -> tuple:
         note = f" (the seed was {seeds[0]}, the rerun's is {seeds[1]})" if seeds[0] != seeds[1] else ""
         if a == b:
             return True, ""
+        if close(a, b):
+            return True, (f"numbers equal to {-int(math.log10(REL_TOL))} significant digits (or both below "
+                          f"{ABS_TOL:g}), not bit for bit")
         return False, "; ".join(json_diff(a, b)) + note
     if old.suffix.lower() == ".png":
         pa, pb = png_pixels(old), png_pixels(new)
         if pa and pb:
-            return (pa == pb), ("same size, pixels differ" if pa[0] == pb[0] else "size differs")
+            return (pa == pb), ("" if pa == pb else "same size, pixels differ" if pa[0] == pb[0] else "size differs")
     return old.read_bytes() == new.read_bytes(), "bytes differ"
 
 
@@ -540,7 +566,15 @@ def jobs_of(talk: Path) -> dict:
         job = jobs.setdefault(key, {"outputs": [], "sources": set(), "python": rec.get("python"), "runner": rec.get("runner"),
                                     "legacy": not isinstance(rec.get("run"), dict)})
         job["outputs"].append(rel)
-        job["sources"].update(rec.get("sources") or [])
+        for src in rec.get("sources") or []:                                  # from the talk folder when inside it
+            if isinstance(src, str):
+                p = provenance.resolve(src, talk)
+                try:
+                    src = os.path.normpath(p).replace(os.sep, "/") if not p.exists() else \
+                        p.resolve().relative_to(talk.resolve()).as_posix()
+                except ValueError:
+                    pass
+                job["sources"].add(src)
 
     for f in sorted(talk.rglob("*.json")):
         if any(part in ("review", "node_modules", ".git") or part.endswith(("-standalone", "-slides"))
@@ -578,7 +612,10 @@ def order(jobs: dict) -> list:
     return out
 
 
-def rebuild(talk: Path, python=None, only=None, timeout=3600) -> int:
+def rebuild(talk: Path, python=None, only=None, timeout=3600, record=False) -> int:
+    """Rerun every script named in a record in a scratch copy and compare its outputs with the talk's. With record,
+    a data file written before write_data (a meta block without hashes) whose data the rerun made again gets the full
+    record (provenance.adopt); nothing else in the talk is written."""
     talk = talk.resolve()
     jobs = jobs_of(talk)
     if only:
@@ -593,7 +630,7 @@ def rebuild(talk: Path, python=None, only=None, timeout=3600) -> int:
     shutil.copytree(talk, copy, ignore=skip, symlinks=True)
     shutil.copytree(TALKS / "shared", scratch / "talks" / "shared", ignore=shutil.ignore_patterns("vendor", "__pycache__"))
     (scratch / "talks" / "shared" / "vendor").symlink_to(TALKS / "shared" / "vendor")   # read by scripts (a QR encoder)
-    status, rows = 0, []
+    status, rows, adopted = 0, [], []
     for key in order(jobs):
         script, args, cwd = key
         job = jobs[key]
@@ -610,6 +647,8 @@ def rebuild(talk: Path, python=None, only=None, timeout=3600) -> int:
         where = copy / cwd if cwd != "." else copy
         if cwd != "." and not Path(cwd).is_absolute() and not where.exists():
             where = copy
+        stamp = lambda out: (copy / out).stat().st_mtime_ns if (copy / out).exists() else None
+        before = {out: stamp(out) for out in job["outputs"]}      # the copy holds the talk's files: a rerun must rewrite
         t0 = time.time()
         print(f"  running {script} {' '.join(args)}".rstrip() + (" (no run record: from the talk folder)" if job["legacy"] else ""))
         try:
@@ -623,11 +662,33 @@ def rebuild(talk: Path, python=None, only=None, timeout=3600) -> int:
             if not ok:
                 rows.append((out, False, "its script failed"))
                 continue
+            if before[out] is not None and stamp(out) == before[out]:
+                rows.append((out, False, "the rerun did not write it"))
+                continue
             same, why = same_output(talk / out, copy / out)
             rows.append((out, same, why))
+            if record and same and out.endswith(".json") and not out.endswith("provenance.json"):
+                adopted.append((out, script, args, cwd, interp))
+    if adopted:
+        print("  records:")
+        for out, script, args, cwd, interp in adopted:
+            meta, _ = provenance.read_meta(talk / out)
+            if not isinstance(meta, dict) or meta.get("sha256"):
+                continue                                             # a full record already
+            if provenance.sha256_path(talk / script) != provenance.sha256_path(copy / script):
+                print(f"    not recorded  {out}  (its script changed during the rebuild)")
+                continue
+            rerun, _ = provenance.read_meta(copy / out)
+            if isinstance(rerun, dict):                     # paths the rerun wrote name the copy: name the talk
+                text = json.dumps(rerun, ensure_ascii=False)
+                for c in sorted({str(copy), str(copy.resolve())}, key=len, reverse=True):
+                    text = text.replace(c, str(talk))
+                rerun = json.loads(text)
+            provenance.adopt(talk / out, talk / script, args, cwd, interp, rerun_meta=rerun)
+            print(f"    recorded      {out}")
     print("  outputs:")
     for out, same, why in rows:
-        print(f"    {'same   ' if same else 'DIFFERS'}  {out}" + ("" if same else f"  ({why})"))
+        print(f"    {'same   ' if same else 'DIFFERS'}  {out}" + (f"  ({why})" if why else ""))
         status |= not same
     if status:
         print(f"rebuild: differences; the rerun's files are in {copy} (delete it when done)")
@@ -646,12 +707,16 @@ def main():
     ap.add_argument("--python", help="interpreter for --rebuild (default: the one each record names, else this one)")
     ap.add_argument("--only", metavar="GLOB", help="--rebuild only the scripts matching this (e.g. scripts/export_*)")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds per script in --rebuild")
+    ap.add_argument("--record", action="store_true", help="with --rebuild: give the full record to each data file "
+                    "written before write_data whose data the rerun made again")
     args = ap.parse_args()
     talk = Path(args.talk) if Path(args.talk).is_dir() else TALKS / args.talk
     if not talk.is_dir():
         sys.exit(f"check_numbers: no talk folder {args.talk}")
     if args.rebuild:
-        sys.exit(rebuild(talk, args.python, args.only, args.timeout))
+        sys.exit(rebuild(talk, args.python, args.only, args.timeout, args.record))
+    if args.record:
+        ap.error("--record goes with --rebuild")
     report = check(talk)
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=1, default=str))
